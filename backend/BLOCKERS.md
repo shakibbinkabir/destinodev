@@ -101,3 +101,18 @@ Assumed transport: bearer-token auth in the `Authorization` header (`Http::withT
 **What we need:** A decision on the `/auction` page per PRD §15: (a) keep as a static "managed showcase" of upcoming/closed lots editable from admin (adds an `auction_lots` table + Filament resource), (b) replace with a hero block linking out to autobidjp.com, or (c) drop from navigation entirely.
 **Impact if not resolved:** Stage 5 left the page on its existing static `src/data/auctions.js` data and added a banner reading "Auctions are managed at autobidjp.com — click to view live lots". `src/data/auctions.js` was not deleted because `src/pages/AuctionPage.jsx` still imports it. The bid-placing UI on the page is still visually live but doesn't talk to anything; clicking "Place Bid" only updates local state. Options (b) and (c) are clean follow-ups that touch only the React repo; option (a) would require backend work.
 
+
+## 2026-11-25 — AUCNET SFTP access (server IP + auth method)
+**Stage:** post-launch change request (AUCNET stock feed)
+**Owner:** Dev (find IP, generate key) → AUCNET (Yoshikawa, Digital Solutions Dept.) to provision
+**What we need:**
+1. **The production server's outbound global IP.** `api.destinocojp.com` sits behind Cloudflare, so DNS doesn't show it. Get it over SSH on Hostinger with `curl -4 -s https://api.ipify.org`, or from hPanel → the dedicated IP of the Cloud Startup plan. Add a dev/office IP too if anyone needs to test locally. AUCNET allowlists both SFTP and the image host per IP.
+2. **The auth choice.** We recommend key auth. Generate the key on the server (`ssh-keygen -t rsa -b 4096 -m PEM -f ~/.ssh/aucnet_sftp -N ""`) and send AUCNET `~/.ssh/aucnet_sftp.pub`. The private key never leaves the server.
+3. **From AUCNET, once provisioned:** the SFTP host, username and port, plus the **image host** (the spec only says `xxx.zzz.com`).
+4. **A fresh sample `aucnet_data.json`.** The 2026-10-06 S3 links expired after 7 days. Until we have one, the top-level JSON shape is unconfirmed; `AucnetStockService::records()` accepts a bare array or one wrapped array.
+AUCNET quoted **2–3 weeks** to provision after they get (1) and (2). They chased on 2026-11-06.
+**Impact if not resolved:** `aucnet:sync` is built and tested against the spec but no-ops (logs a warning and exits 0) while `AUCNET_SFTP_HOST` is blank. No AUCNET cars appear on the site.
+**Client decisions still open (defaults in brackets):**
+- Which makers to show [all; `AUCNET_MAKERS` CSV of MAKER_CD]. The feed is AUCNET's entire shared inventory, possibly tens of thousands of cars. A 40k-car synthetic snapshot (~220 MB) parsed in ~35 s under a 128 MB memory cap; first import is estimated at ~4 min, later runs under 1 min.
+- Pricing [AUCNET `WHOLESALE_PRICE`, tax-excluded dealer price, with no markup]. This is a B2B figure being shown publicly. Confirm whether Destino wants a margin added.
+- Trucks (`aucnet_truck.json`) [not imported, as it uses a different image scheme].
