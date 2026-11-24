@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Car;
 use App\Models\CarImage;
+use App\Services\AucnetStockService;
 use App\Services\OnePriceStockService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,8 @@ use Throwable;
  * Sold-marking is scoped to the (make, model) pairs visited this run — a
  * Toyota-only sync MUST NOT mark Honda API cars as sold. We track visited
  * (make, model) string pairs after normalization and diff per pair.
+ * AUCNET rows (also source=api, external_id `aucnet-…`) are excluded — they
+ * have their own reconcile in aucnet:sync.
  *
  * Empty-page handling: if every visited pair returns zero items, that's
  * almost certainly an upstream blip rather than a legitimately-empty
@@ -182,6 +185,7 @@ class StockSync extends Command
 
                     $stats['marked_sold'] += Car::query()
                         ->where('source', 'api')
+                        ->where('external_id', 'not like', AucnetStockService::EXTERNAL_ID_PREFIX.'%')
                         ->where('status', '!=', 'sold')
                         ->where('make', $make)
                         ->where('model', $model)
@@ -335,6 +339,7 @@ class StockSync extends Command
             $unique = array_values(array_unique(array_filter($externals)));
             $total += Car::query()
                 ->where('source', 'api')
+                ->where('external_id', 'not like', AucnetStockService::EXTERNAL_ID_PREFIX.'%')
                 ->where('status', '!=', 'sold')
                 ->where('make', $make)
                 ->where('model', $model)

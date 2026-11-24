@@ -19,6 +19,9 @@ Artisan::command('inspire', function () {
 |
 |   - stock:sync hourly: re-syncs the One-Price Stock catalog. Skips
 |     gracefully when credentials are CHANGE_ME placeholders.
+|   - aucnet:sync at 09:15 / 13:15 / 19:15 JST: 30 min after AUCNET
+|     regenerates its snapshot (08:45 / 12:45 / 18:45 JST). Skips gracefully
+|     while AUCNET_SFTP_HOST is unset.
 |   - exchange-rate:sync every 3 hours: re-scrapes MUFG for the USD→JPY rate
 |     (T.T.B. − offset). Self-heals — keeps the last-known value when MUFG
 |     publishes "----" (unconfirmed) outside its update windows.
@@ -35,6 +38,14 @@ Schedule::command('stock:sync')
     ->withoutOverlapping()
     ->onFailure(function (): void {
         Log::error('Scheduled stock:sync run failed — see prior log entries for the upstream error.');
+    });
+
+Schedule::command('aucnet:sync')
+    ->cron('15 9,13,19 * * *')
+    ->timezone('Asia/Tokyo')
+    ->withoutOverlapping()
+    ->onFailure(function (): void {
+        Log::error('Scheduled aucnet:sync run failed — see prior log entries for the upstream error.');
     });
 
 Schedule::command('exchange-rate:sync')

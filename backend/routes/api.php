@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AucnetImageController;
 use App\Http\Controllers\Api\V1\CarsController;
 use App\Http\Controllers\Api\V1\DeliveredCarsController;
 use App\Http\Controllers\Api\V1\ExchangeRateController;
@@ -69,3 +70,11 @@ Route::prefix('v1')->group(function (): void {
     Route::post('/reviews', [ReviewsController::class, 'store'])
         ->middleware('throttle:5,1');
 });
+
+// AUCNET photo proxy (see AucnetImageController). Outside the 60/min group:
+// one stock page alone can request 20+ images. Responses are immutable, so
+// after the first hit Cloudflare serves them and PHP isn't touched.
+Route::get('/v1/media/aucnet/{year}/{no}/{file}', AucnetImageController::class)
+    ->where(['year' => '\d{4}', 'no' => '\d{8}', 'file' => '(\d{2}|exb_en)-\d{1,14}\.jpg'])
+    ->middleware('throttle:600,1')
+    ->name('media.aucnet');

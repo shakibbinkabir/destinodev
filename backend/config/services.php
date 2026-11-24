@@ -68,4 +68,15 @@ return [
         'makers' => env('ONE_PRICE_STOCK_MAKERS'),
     ],
 
+    // AUCNET shared-inventory feed. JSON snapshot over SFTP (disk
+    // `aucnet_sftp` in config/filesystems.php); images fetched on demand
+    // from the IP-restricted image host. See App\Services\AucnetStockService.
+    'aucnet' => [
+        'file' => env('AUCNET_SFTP_FILE', 'aucnet_data.json'),
+        'image_base_url' => env('AUCNET_IMAGE_BASE_URL'),
+        // CSV of MAKER_CD values (100 = TOYOTA, 110 = NISSAN, 120 = HONDA …,
+        // full list on the spec's "Notes" sheet No.8). Empty = every maker.
+        'makers' => env('AUCNET_MAKERS'),
+    ],
+
 ];
