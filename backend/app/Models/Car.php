@@ -18,6 +18,7 @@ class Car extends Model
         'chassis_code',
         'auction_house',
         'auction_grade',
+        'source_updated_at',
         'make',
         'model',
         'year',
