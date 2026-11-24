@@ -60,6 +60,21 @@ return [
             'report' => false,
         ],
 
+        // AUCNET inventory feed (read-only). Access is IP-allowlisted on
+        // AUCNET's side; auth is either password or an OpenSSH private key.
+        'aucnet_sftp' => [
+            'driver' => 'sftp',
+            'host' => env('AUCNET_SFTP_HOST'),
+            'port' => (int) env('AUCNET_SFTP_PORT', 22),
+            'username' => env('AUCNET_SFTP_USERNAME'),
+            'password' => env('AUCNET_SFTP_PASSWORD'),
+            'privateKey' => env('AUCNET_SFTP_PRIVATE_KEY'),
+            'passphrase' => env('AUCNET_SFTP_PASSPHRASE'),
+            'root' => env('AUCNET_SFTP_ROOT', ''),
+            'timeout' => 60,
+            'throw' => true,
+        ],
+
     ],
 
     /*
