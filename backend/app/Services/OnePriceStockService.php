@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\VehicleName;
 use Generator;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -155,8 +156,8 @@ class OnePriceStockService
         // The vendor reports mileage in thousand-km units (e.g. "91" = 91,000 km).
         $mileageKm = (int) round(((float) $mileageRaw) * 1000);
 
-        $make = $this->titleCase((string) ($item['companyEn'] ?? ''));
-        $model = $this->titleCase((string) ($item['modelNameEn'] ?? ''));
+        $make = VehicleName::case((string) ($item['companyEn'] ?? ''));
+        $model = VehicleName::case((string) ($item['modelNameEn'] ?? ''));
         $chassis = trim((string) ($item['modelTypeEn'] ?? '')) ?: null;
         $grade = trim((string) ($item['modelGradeEn'] ?? ''));
 
