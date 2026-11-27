@@ -18,7 +18,7 @@ class VehicleName
         return preg_replace_callback(
             '/\b[A-Z]{4,}\b/',
             static fn (array $m): string => ucfirst(strtolower($m[0])),
-            trim($raw),
+            preg_replace('/\s+/', ' ', trim($raw)), // AUCNET has "SERENA  WG"
         );
     }
 }
