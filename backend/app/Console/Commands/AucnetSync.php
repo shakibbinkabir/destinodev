@@ -27,7 +27,7 @@ use Throwable;
  * The whole file is parsed before anything is marked sold, so a truncated
  * or malformed download aborts without hiding the catalog.
  *
- *   --file=path   read a local aucnet_data.json instead of SFTP
+ *   --file=path   read a local aucnet_data.json(.zip) instead of SFTP
  *   --dry-run     parse + count, write nothing
  *   --force       ignore UPDATED_DATE and rewrite every row
  *
@@ -73,7 +73,9 @@ class AucnetSync extends Command
             return self::FAILURE;
         }
 
-        $makers = array_filter(array_map('trim', explode(',', (string) config('services.aucnet.makers', ''))));
+        // AUCNET_MAKERS takes MAKER_CD codes or English names ("TOYOTA" also catches
+        // code 910, AUCNET's second Toyota code).
+        $makers = array_filter(array_map(fn ($m) => strtoupper(trim($m)), explode(',', (string) config('services.aucnet.makers', ''))));
         $dryRun = (bool) $this->option('dry-run');
         $force = (bool) $this->option('force');
         $stats = ['rows' => 0, 'skipped' => 0, 'unchanged' => 0, 'repriced' => 0, 'created' => 0, 'updated' => 0, 'marked_sold' => 0, 'errors' => 0];
@@ -89,7 +91,9 @@ class AucnetSync extends Command
             foreach ($aucnet->records($path) as $row) {
                 $stats['rows']++;
 
-                if ($makers !== [] && ! in_array(trim((string) ($row['MAKER_CD'] ?? '')), $makers, true)) {
+                if ($makers !== []
+                    && ! in_array(trim((string) ($row['MAKER_CD'] ?? '')), $makers, true)
+                    && ! in_array(strtoupper(trim((string) ($row['MAKER_EN'] ?? ''))), $makers, true)) {
                     $stats['skipped']++;
 
                     continue;

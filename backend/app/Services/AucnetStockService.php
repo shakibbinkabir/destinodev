@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\VehicleName;
 use Generator;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -9,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use JsonMachine\Items;
 use JsonMachine\JsonDecoder\ExtJsonDecoder;
 use RuntimeException;
+use ZipArchive;
 
 /**
  * AUCNET shared-inventory feed (spec: aucnet_car_data_specification_20260318.xlsx).
@@ -27,6 +29,11 @@ use RuntimeException;
  * /api/v1/media/aucnet/... route, which fetches + caches on first view
  * (AucnetImageController). The NN is suffixed with the IMAGE_DATE so an
  * updated photo gets a new URL and busts every cache in front of us.
+ *
+ * We pull the .zip twin of the snapshot: the 2026-11-27 sample was 39 MB
+ * zipped vs 390 MB raw (73,829 cars), and we stream straight out of the zip.
+ * Mapping verified against that sample. Field values arrive as a mix of JSON
+ * strings and ints, hence str() everywhere.
  *
  * Only the vehicle feed is handled; aucnet_truck.json uses a different image
  * scheme (explicit IMAGEn_URI fields) and isn't wired.
@@ -88,7 +95,7 @@ class AucnetStockService
             throw new RuntimeException('AUCNET SFTP is not configured.');
         }
 
-        $remote = (string) config('services.aucnet.file', 'aucnet_data.json');
+        $remote = (string) config('services.aucnet.file', 'aucnet_data.json.zip');
         $local = Storage::disk('local');
         $target = 'aucnet/'.basename($remote);
 
@@ -105,15 +112,25 @@ class AucnetStockService
     }
 
     /**
-     * Stream car rows out of the snapshot without loading it all into memory.
-     * The envelope isn't pinned down in the spec (sample download expired),
-     * so accept both a bare top-level array and an object wrapping one.
+     * Stream car rows out of the snapshot (.json, or .zip holding one .json)
+     * without loading it into memory. The real file is a bare top-level
+     * array; an object wrapping one is accepted too, in case AUCNET changes it.
      *
      * @return Generator<int, array<string, mixed>>
      */
     public function records(string $path): Generator
     {
-        $items = Items::fromFile($path, ['decoder' => new ExtJsonDecoder(true)]);
+        $options = ['decoder' => new ExtJsonDecoder(true)];
+
+        if (str_ends_with(strtolower($path), '.zip')) {
+            $zip = new ZipArchive;
+            if ($zip->open($path) !== true || $zip->numFiles < 1) {
+                throw new RuntimeException("Cannot open AUCNET zip: {$path}");
+            }
+            $items = Items::fromStream($zip->getStream((string) $zip->getNameIndex(0)), $options);
+        } else {
+            $items = Items::fromFile($path, $options);
+        }
 
         foreach ($items as $value) {
             if (! is_array($value)) {
@@ -124,8 +141,8 @@ class AucnetStockService
 
                 continue;
             }
-            // ponytail: a wrapped envelope ({"data": [...]}) gets decoded whole here;
-            // pass a JSON pointer to Items::fromFile once the real shape is known.
+            // ponytail: a wrapped envelope ({"data": [...]}) would be decoded whole here.
+            // Not what AUCNET sends today; pass a JSON pointer if they ever switch.
             foreach ($value as $row) {
                 if (is_array($row) && array_key_exists('INVENTORY_NO', $row)) {
                     yield $row;
@@ -152,8 +169,16 @@ class AucnetStockService
 
         $priceJpy = (int) ($row['WHOLESALE_PRICE'] ?? 0) ?: (int) ($row['STRIKE_PRICE'] ?? 0);
         $modelYear = $this->modelYear($row);
-        if ($priceJpy <= 0 || $modelYear === null || $jpyPerUsd <= 0) {
+        $make = $this->str($row, 'MAKER_EN');
+        $model = $this->str($row, 'CARNAME_EN');
+        // AUCNET falls back to the Japanese name when its English lookup fails
+        // (426 cars in the sample, mostly trucks: "キャンター"). Unlistable on an English site.
+        if ($priceJpy <= 0 || $modelYear === null || $jpyPerUsd <= 0 || $model === '' || ! $this->isAscii($model)) {
             return null;
+        }
+        // Imports repeat the maker: MAKER_EN "AUDI", CARNAME_EN "AUDI A4 AVANT".
+        if ($make !== '' && str_starts_with($model, $make.' ')) {
+            $model = substr($model, strlen($make) + 1);
         }
 
         $score = $this->score($row);
@@ -173,8 +198,8 @@ class AucnetStockService
                 'auction_house' => 'AUCNET',
                 'auction_grade' => $score,
                 'source_updated_at' => $this->str($row, 'UPDATED_DATE') ?: null,
-                'make' => $this->titleCase($this->str($row, 'MAKER_EN')) ?: 'Unknown',
-                'model' => $this->titleCase($this->str($row, 'CARNAME_EN')) ?: 'Unknown',
+                'make' => VehicleName::case($make) ?: 'Unknown',
+                'model' => VehicleName::case($model),
                 'year' => $modelYear,
                 // `price_jpy` holds USD (see BLOCKERS.md 2026-06-10); the frontend
                 // converts back to yen at the live MUFG rate.
@@ -191,7 +216,7 @@ class AucnetStockService
                 'motor_output' => $isKw && (int) $exhaust > 0 ? ((int) $exhaust).' kW' : null,
                 'color' => self::COLOR[$this->str($row, 'COLOR_CD1')] ?? 'Unknown',
                 'drive_type' => $this->str($row, 'DRIVE_CD') === '4' ? '4wd' : '2wd',
-                'seats' => $seats > 0 && $seats < 256 ? $seats : 5,
+                'seats' => $seats > 0 && $seats < 99 ? $seats : 5, // 99 = unknown in the feed
                 'doors' => $doors > 0 && $doors < 256 ? $doors : 4,
                 'condition' => $this->condition($row, $score),
                 'source' => 'api',
@@ -308,25 +333,33 @@ class AucnetStockService
     {
         $bits = [];
 
-        // GRADE is full-width Japanese ("Ｓツーリング"); fold Ａ-Ｚ/０-９/space to ASCII.
-        $grade = trim(mb_convert_kana($this->str($row, 'GRADE'), 'as').' '.$this->str($row, 'GRADE_SUB_EN'));
-        if ($grade !== '') {
+        // GRADE is full-width Japanese; fold Ａ-Ｚ/０-９ to ASCII and keep it only if
+        // that's all it was ("Ｇ" → "G"). ~70% are real Japanese ("ベースグレード") — dropped.
+        $grade = trim(mb_convert_kana($this->str($row, 'GRADE'), 'as'));
+        if ($grade !== '' && $this->isAscii($grade)) {
             $bits[] = 'Grade: '.$grade;
+        }
+        if ($gradeNote = $this->str($row, 'GRADE_SUB_EN')) {
+            $bits[] = $gradeNote;
         }
         if ($score !== null) {
             $interior = $this->str($row, 'AIS_SCORE_INT');
             $exterior = $this->str($row, 'AIS_SCORE_EXT');
-            $detail = $interior !== '' || $exterior !== ''
-                ? " (interior {$interior}, exterior {$exterior})"
-                : '';
-            $bits[] = 'Inspection score: '.$score.$detail;
+            $parts = array_filter([
+                $interior !== '' ? "interior {$interior}" : null,
+                $exterior !== '' ? "exterior {$exterior}" : null,
+            ]);
+            $bits[] = 'Inspection score: '.$score.($parts !== [] ? ' ('.implode(', ', $parts).')' : '');
+        }
+        if ($this->str($row, 'HANDLE_CD') === '2') {
+            $bits[] = 'Left-hand drive';
         }
         if ($warning = self::MILEAGE_WARNING[$this->str($row, 'MILEAGE_SYMBOL')] ?? null) {
             $bits[] = $warning;
         }
 
-        $shaken = $this->str($row, 'INSPECT_EXPIRE_DATE'); // yyyymmdd
-        if (strlen($shaken) === 8 && (int) $shaken > 0) {
+        $shaken = $this->str($row, 'INSPECT_EXPIRE_DATE'); // yyyymmdd, dd may be 00
+        if (strlen($shaken) === 8 && substr($shaken, 0, 6) >= date('Ym')) {
             $bits[] = 'Shaken valid until: '.substr($shaken, 0, 4).'-'.substr($shaken, 4, 2);
         }
 
@@ -361,10 +394,8 @@ class AucnetStockService
         return is_scalar($value) ? trim((string) $value) : '';
     }
 
-    private function titleCase(string $raw): string
+    private function isAscii(string $text): bool
     {
-        // Same casing rule as OnePriceStockService so "TOYOTA" from either
-        // feed collapses to one "Toyota" make facet.
-        return $raw === '' ? '' : ucwords(strtolower($raw));
+        return ! preg_match('/[^\x20-\x7E]/', $text);
     }
 }

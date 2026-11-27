@@ -106,21 +106,41 @@ it('imports a car with mapped fields, a USD price and proxied image URLs', funct
     expect($car->images->first()->is_primary)->toBeTrue();
 });
 
-it('skips unlisted makers and rows without a price or year, inside a wrapped envelope', function () {
-    Config::set('services.aucnet.makers', '100,120');
+it('filters makers by name or code and skips rows without a price or year, inside a wrapped envelope', function () {
+    Config::set('services.aucnet.makers', 'toyota, 120');
 
     $file = aucnetFile(['data' => [
-        aucnetRow(),
+        aucnetRow(),                                                                                 // TOYOTA by name
+        aucnetRow(['INVENTORY_NO' => '00000001', 'MAKER_CD' => '120', 'MAKER_EN' => 'HONDA']),       // by code
         aucnetRow(['INVENTORY_NO' => '00000002', 'MAKER_CD' => '110', 'MAKER_EN' => 'NISSAN']),
         aucnetRow(['INVENTORY_NO' => '00000003', 'WHOLESALE_PRICE' => 0]),
         aucnetRow(['INVENTORY_NO' => '00000004', 'REGISTRATION' => 0]),
     ]]);
 
     $this->artisan('aucnet:sync', ['--file' => $file])
-        ->expectsOutputToContain('rows=4 skipped=3')
+        ->expectsOutputToContain('rows=5 skipped=3')
         ->assertExitCode(0);
 
-    expect(Car::pluck('external_id')->all())->toBe(['aucnet-2026-12345678']);
+    expect(Car::orderBy('external_id')->pluck('external_id')->all())->toBe(['aucnet-2026-00000001', 'aucnet-2026-12345678']);
+});
+
+it('reads the zipped snapshot, cleans model names and skips Japanese-only names', function () {
+    $zip = tempnam(sys_get_temp_dir(), 'aucnet').'.zip';
+    $archive = new ZipArchive;
+    $archive->open($zip, ZipArchive::CREATE);
+    $archive->addFromString('aucnet_data.json', json_encode([
+        aucnetRow(['MAKER_EN' => 'AUDI', 'CARNAME_EN' => 'AUDI A4 AVANT']),
+        aucnetRow(['INVENTORY_NO' => '00000002', 'MAKER_EN' => 'MAZDA', 'CARNAME_EN' => 'CX-5']),
+        aucnetRow(['INVENTORY_NO' => '00000003', 'MAKER_EN' => 'MITSUBISHI', 'CARNAME_EN' => 'キャンター']),
+    ]));
+    $archive->close();
+
+    $this->artisan('aucnet:sync', ['--file' => $zip])->expectsOutputToContain('rows=3 skipped=1')->assertExitCode(0);
+
+    expect(Car::orderBy('make')->get(['make', 'model'])->toArray())->toBe([
+        ['make' => 'Audi', 'model' => 'A4 Avant'],
+        ['make' => 'Mazda', 'model' => 'CX-5'],
+    ]);
 });
 
 it('marks vanished AUCNET cars sold but never One-Price cars', function () {

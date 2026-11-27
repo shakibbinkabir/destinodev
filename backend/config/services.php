@@ -72,10 +72,11 @@ return [
     // `aucnet_sftp` in config/filesystems.php); images fetched on demand
     // from the IP-restricted image host. See App\Services\AucnetStockService.
     'aucnet' => [
-        'file' => env('AUCNET_SFTP_FILE', 'aucnet_data.json'),
+        // The .zip is ~10x smaller (39 MB vs 390 MB) and is read without extracting.
+        'file' => env('AUCNET_SFTP_FILE', 'aucnet_data.json.zip'),
         'image_base_url' => env('AUCNET_IMAGE_BASE_URL'),
-        // CSV of MAKER_CD values (100 = TOYOTA, 110 = NISSAN, 120 = HONDA …,
-        // full list on the spec's "Notes" sheet No.8). Empty = every maker.
+        // CSV of English maker names (TOYOTA,NISSAN,HONDA) and/or MAKER_CD codes
+        // (spec "Notes" No.8). Empty = every maker (~74k cars in Nov 2026).
         'makers' => env('AUCNET_MAKERS'),
     ],
 
