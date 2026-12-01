@@ -158,8 +158,10 @@ class AucnetSync extends Command
             return self::FAILURE;
         }
 
+        // Only available cars become sold: an admin-hidden car stays hidden
+        // (marking it sold would make its page public again).
         $gone = $existing
-            ->reject(fn ($car) => isset($seen[$car->external_id]) || $car->status === 'sold')
+            ->filter(fn ($car) => $car->status === 'available' && ! isset($seen[$car->external_id]))
             ->pluck('external_id');
         $stats['marked_sold'] = $gone->count();
 

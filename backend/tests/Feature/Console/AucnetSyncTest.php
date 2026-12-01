@@ -135,15 +135,19 @@ it('reads the zipped snapshot, cleans model names and skips Japanese-only names'
         aucnetRow(['INVENTORY_NO' => '00000002', 'MAKER_EN' => 'MAZDA', 'CARNAME_EN' => 'CX-5']),
         aucnetRow(['INVENTORY_NO' => '00000003', 'MAKER_EN' => 'HONDA', 'CARNAME_EN' => 'Ｎ＿ＢＯＸ']),   // full-width → ASCII
         aucnetRow(['INVENTORY_NO' => '00000004', 'MAKER_EN' => 'ISUZU', 'CARNAME_EN' => 'ミゼット']),   // no English known → skipped
+        aucnetRow(['INVENTORY_NO' => '00000005', 'MAKER_EN' => 'ROVER', 'CARNAME_EN' => 'ROVER RANGE ROVER SPORT']),
+        aucnetRow(['INVENTORY_NO' => '00000006', 'MAKER_EN' => 'BMW', 'CARNAME_EN' => 'MINI COOPER S']),
     ]));
     $archive->close();
 
-    $this->artisan('aucnet:sync', ['--file' => $zip])->expectsOutputToContain('rows=4 skipped=1')->assertExitCode(0);
+    $this->artisan('aucnet:sync', ['--file' => $zip])->expectsOutputToContain('rows=6 skipped=1')->assertExitCode(0);
 
     expect(Car::orderBy('make')->get(['make', 'model'])->toArray())->toBe([
         ['make' => 'Audi', 'model' => 'A4 Avant'],
         ['make' => 'Honda', 'model' => 'N BOX'],
+        ['make' => 'Land Rover', 'model' => 'Range Rover Sport'],
         ['make' => 'Mazda', 'model' => 'CX-5'],
+        ['make' => 'Mini', 'model' => 'Cooper S'],
     ]);
 });
 
@@ -170,8 +174,9 @@ it('shows exactly AUCNET price + markup in yen, whatever the rate does after the
 
     // The rate moves 5% with no resync: the yen the frontend computes (round(price × rate)) is unchanged.
     setUsdJpy(157.35);
-    $price = $this->getJson("/api/v1/cars/{$car->id}")->assertOk()->json('data.price');
-    expect((int) round($price * 157.35))->toBe(1550000);
+    $data = $this->getJson("/api/v1/cars/{$car->id}")->assertOk()->json('data');
+    expect((int) round($data['price'] * 157.35))->toBe(1550000);
+    expect($data['price_yen'])->toBe(1550000); // what the frontend displays
 
     // A new markup reprices unchanged rows on the next run.
     Config::set('services.aucnet.price_markup_jpy', 60000);
@@ -223,6 +228,12 @@ it('skips unchanged rows, re-prices on rate drift, and keeps admin-hidden cars h
         ->expectsOutputToContain('updated=1')
         ->assertExitCode(0);
     expect($car->fresh()->only(['status', 'price_jpy']))->toBe(['status' => 'hidden', 'price_jpy' => '9000.00']);
+
+    // Leaving the feed doesn't turn a hidden car into a (publicly viewable) sold one.
+    $this->artisan('aucnet:sync', ['--file' => aucnetFile([aucnetRow(['INVENTORY_NO' => '00000009'])])])
+        ->expectsOutputToContain('marked_sold=0')
+        ->assertExitCode(0);
+    expect($car->fresh()->status)->toBe('hidden');
 });
 
 it('One-Price stock:sync does not mark AUCNET cars sold', function () {

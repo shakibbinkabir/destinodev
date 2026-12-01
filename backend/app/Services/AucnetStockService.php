@@ -74,6 +74,15 @@ class AucnetStockService
     private const MILEAGE_WARNING = ['1' => 'Mileage unknown', '2' => 'Mileage tampered', '3' => 'Odometer replaced'];
 
     /**
+     * AUCNET maker groupings → the brand buyers search for and the site's
+     * brand grid uses (src/data/brandCatalog.js). Plus one AUCNET misspelling.
+     */
+    private const MAKE_ALIAS = [
+        'ROVER' => 'LAND ROVER', 'INFINITY' => 'INFINITI', 'MCC' => 'SMART',
+        'MITSUBISHI FUSOU' => 'MITSUBISHI FUSO',
+    ];
+
+    /**
      * English for the commonest names AUCNET leaves in Japanese (CARNAME_EN
      * falls back to Japanese when its lookup fails). Covers ~40% of those
      * rows in the 2026-11 sample; the rest are skipped.
@@ -198,8 +207,8 @@ class AucnetStockService
 
         $priceJpy = (int) ($row['WHOLESALE_PRICE'] ?? 0) ?: (int) ($row['STRIKE_PRICE'] ?? 0);
         $modelYear = $this->modelYear($row);
-        // AUCNET misspells the truck brand (1,068 cars in the sample).
-        $make = str_replace('FUSOU', 'FUSO', $this->str($row, 'MAKER_EN'));
+        $rawMake = $this->str($row, 'MAKER_EN');
+        $make = self::MAKE_ALIAS[$rawMake] ?? $rawMake;
         // AUCNET falls back to the Japanese name when its English lookup fails
         // (426 cars in the sample). Full-width letters fold to ASCII ("Ｎ＿ＢＯＸ" →
         // "N BOX"); common truck names are translated; the rest can't be listed
@@ -213,9 +222,17 @@ class AucnetStockService
         $yen = $priceJpy + (int) config('services.aucnet.price_markup_jpy', 0);
         $isTruck = $this->str($row, 'CARCATEGORY_CD') === '4'; // AUCNET "Bus / Truck"
 
-        // Imports repeat the maker: MAKER_EN "AUDI", CARNAME_EN "AUDI A4 AVANT".
-        if ($make !== '' && str_starts_with($model, $make.' ')) {
-            $model = substr($model, strlen($make) + 1);
+        // MINI is filed under BMW ("MINI COOPER S", 741 cars in the sample).
+        if ($make === 'BMW' && str_starts_with($model, 'MINI ')) {
+            $make = 'MINI';
+        }
+        // Imports repeat the maker: MAKER_EN "AUDI", CARNAME_EN "AUDI A4 AVANT";
+        // "ROVER RANGE ROVER…", "SMART FORTWO" under MCC.
+        foreach (array_unique([$make, $rawMake]) as $prefix) {
+            if ($prefix !== '' && str_starts_with($model, $prefix.' ')) {
+                $model = substr($model, strlen($prefix) + 1);
+                break;
+            }
         }
 
         $score = $this->score($row);
