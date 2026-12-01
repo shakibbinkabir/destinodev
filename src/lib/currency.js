@@ -31,6 +31,11 @@ export function formatPrice(usd, rate) {
   return formatJpy(usd, rate) ?? formatUsd(usd) ?? '';
 }
 
+/** A car's customer price: its exact Yen when the API has one (AUCNET cars), else converted. */
+export function formatCarPrice(car, rate) {
+  return Number.isFinite(car?.priceYen) ? JPY.format(car.priceYen) : formatPrice(car?.price, rate);
+}
+
 /** Convert a Yen amount back to USD (for sending price filters to the USD-based API). */
 export function jpyToUsd(yen, rate) {
   if (!Number.isFinite(yen) || !Number.isFinite(rate) || rate <= 0) return null;

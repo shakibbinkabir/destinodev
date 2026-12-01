@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Fuel, Gauge, Settings } from 'lucide-react';
 import { useExchangeRate } from '../hooks/useExchangeRate';
-import { formatPrice } from '../lib/currency';
+import { formatCarPrice } from '../lib/currency';
 import './CarCard.css';
 
 export default function CarCard({ car }) {
@@ -44,7 +44,7 @@ export default function CarCard({ car }) {
         <div className="car-card__footer">
           <div className="car-card__price-group">
             <span className="car-card__fob">FOB Japan</span>
-            <span className="car-card__price">{formatPrice(car.price, rate)}</span>
+            <span className="car-card__price">{formatCarPrice(car, rate)}</span>
           </div>
           <span className="car-card__view">View Details</span>
         </div>

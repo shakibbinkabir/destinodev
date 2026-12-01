@@ -45,6 +45,7 @@ export function mapCar(c) {
     model: c.model,
     year: c.year,
     price: c.price,
+    priceYen: c.price_yen ?? null,
     mileage: c.mileage,
     fuel: FUEL_DISPLAY[c.fuel] || c.fuel,
     transmission: TRANS_DISPLAY[c.transmission] || c.transmission,

@@ -31,6 +31,10 @@ class CarResource extends JsonResource
             'model' => $this->model,
             'year' => (int) $this->year,
             'price' => $this->displayPrice(),
+            // Exact customer yen for yen-quoted feed cars (AUCNET + margin), null
+            // otherwise. The frontend shows it as-is: its cached rate can be a
+            // day old in a long-open tab. Additive to the PRD §8.1 shape.
+            'price_yen' => $this->source_price_jpy,
             'mileage' => (int) $this->mileage_km,
             'fuel' => $this->fuel,
             'transmission' => $this->transmission,

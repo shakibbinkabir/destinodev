@@ -11,7 +11,7 @@ import ErrorState from '../components/ErrorState';
 import { useApi } from '../hooks/useApi';
 import { useSettings, get } from '../hooks/useSettings';
 import { useExchangeRate } from '../hooks/useExchangeRate';
-import { formatPrice } from '../lib/currency';
+import { formatCarPrice } from '../lib/currency';
 import { ApiError } from '../api/client';
 import { getCar, getSimilarCars } from '../api/cars';
 import './SingleCarPage.css';
@@ -164,7 +164,7 @@ export default function SingleCarPage() {
 
           <div className="single-car-page__price-block">
             <span className="single-car-page__fob">FOB Japan</span>
-            <span className="single-car-page__price">{formatPrice(car.price, rate)}</span>
+            <span className="single-car-page__price">{formatCarPrice(car, rate)}</span>
           </div>
 
           <div className="single-car-page__badges-row">
@@ -229,7 +229,7 @@ export default function SingleCarPage() {
               <tr><td>Make</td><td>{car.make}</td></tr>
               <tr><td>Model</td><td>{car.model}</td></tr>
               <tr><td>Year</td><td>{car.year}</td></tr>
-              <tr><td>Price (FOB)</td><td>{formatPrice(car.price, rate)}</td></tr>
+              <tr><td>Price (FOB)</td><td>{formatCarPrice(car, rate)}</td></tr>
               {specs.map((spec) => (
                 <tr key={spec.key}><td>{spec.label}</td><td>{spec.value}</td></tr>
               ))}
