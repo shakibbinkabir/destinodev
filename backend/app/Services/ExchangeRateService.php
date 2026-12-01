@@ -54,6 +54,19 @@ class ExchangeRateService
      */
     private const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
+    /**
+     * The rate the site is showing right now, read from cache only (never a
+     * network call), so per-car price maths inside API responses uses the
+     * same rate the frontend gets from /exchange-rate.
+     */
+    public static function currentRate(): ?float
+    {
+        $payload = Cache::get(self::CACHE_KEY) ?? Cache::get(self::LAST_KNOWN_KEY);
+        $rate = is_array($payload) ? (float) ($payload['rate'] ?? 0) : 0.0;
+
+        return $rate > 0 ? $rate : null;
+    }
+
     public function getUsdJpy(): array
     {
         $cached = Cache::get(self::CACHE_KEY);

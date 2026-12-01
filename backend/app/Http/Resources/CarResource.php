@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Car;
+use App\Services\ExchangeRateService;
 use App\Support\PublicMedia;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -29,7 +30,7 @@ class CarResource extends JsonResource
             'make' => $this->make,
             'model' => $this->model,
             'year' => (int) $this->year,
-            'price' => (int) $this->price_jpy,
+            'price' => $this->displayPrice(),
             'mileage' => (int) $this->mileage_km,
             'fuel' => $this->fuel,
             'transmission' => $this->transmission,
@@ -54,5 +55,17 @@ class CarResource extends JsonResource
                 ->all(),
                 []),
         ];
+    }
+
+    /**
+     * USD the frontend multiplies by the live rate to show yen. Yen-priced
+     * feed cars (source_price_jpy, e.g. AUCNET + margin) are converted at that
+     * same rate and not truncated, so the yen shown is exactly the stored yen.
+     */
+    private function displayPrice(): int|float
+    {
+        $rate = $this->source_price_jpy ? ExchangeRateService::currentRate() : null;
+
+        return $rate !== null ? round($this->source_price_jpy / $rate, 4) : (int) $this->price_jpy;
     }
 }

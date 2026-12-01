@@ -23,6 +23,7 @@ class Car extends Model
         'model',
         'year',
         'price_jpy',
+        'source_price_jpy',
         'mileage_km',
         'fuel',
         'transmission',
@@ -45,6 +46,7 @@ class Car extends Model
     protected $casts = [
         'year' => 'integer',
         'price_jpy' => 'decimal:2',
+        'source_price_jpy' => 'integer',
         'mileage_km' => 'integer',
         'seats' => 'integer',
         'doors' => 'integer',
