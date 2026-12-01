@@ -48,6 +48,15 @@ Schedule::command('aucnet:sync')
         Log::error('Scheduled aucnet:sync run failed — see prior log entries for the upstream error.');
     });
 
+// AUCNET photos are cached on first view (AucnetImageController). Cars that
+// sell take their photos with them; this bounds the rest to "viewed in the
+// last 14 days" so ~74k listings can't fill the disk or inode quota. A photo
+// viewed again after that is simply re-fetched from AUCNET. Linux `find` (prod).
+Schedule::exec('find '.escapeshellarg(storage_path('app/private/aucnet')).' -name "*.jpg" -mtime +14 -delete'
+    .' ; find '.escapeshellarg(storage_path('app/private/aucnet')).' -mindepth 1 -type d -empty -delete')
+    ->dailyAt('04:30')
+    ->timezone('Asia/Tokyo');
+
 Schedule::command('exchange-rate:sync')
     ->everyThreeHours()
     ->withoutOverlapping()
