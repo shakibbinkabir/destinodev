@@ -149,13 +149,13 @@ it('reads the zipped snapshot, cleans model names and skips Japanese-only names'
 
 it('maps trucks: translated name, body style from GRADE, truck defaults', function () {
     $this->artisan('aucnet:sync', ['--file' => aucnetFile([aucnetRow([
-        'MAKER_EN' => 'ISUZU', 'CARNAME_EN' => 'エルフ', 'CARCATEGORY_CD' => 4, 'BODYTYPE_CD' => 0,
+        'MAKER_EN' => 'MITSUBISHI FUSOU', 'CARNAME_EN' => 'キャンター', 'CARCATEGORY_CD' => 4, 'BODYTYPE_CD' => 0,
         'GRADE' => 'ワイド　アルミウイング', 'DOOR_CD' => '0', 'CAPACITY_CD' => 99, 'AIS_SCORE_TOTAL' => null,
     ])])])->assertExitCode(0);
 
     $truck = Car::firstOrFail();
     expect($truck->only(['make', 'model', 'body_type', 'doors', 'seats']))
-        ->toBe(['make' => 'Isuzu', 'model' => 'Elf', 'body_type' => 'Truck', 'doors' => 2, 'seats' => 3]);
+        ->toBe(['make' => 'Mitsubishi Fuso', 'model' => 'Canter', 'body_type' => 'Truck', 'doors' => 2, 'seats' => 3]);
     expect($truck->description)->toStartWith('Body: Wing truck')->not->toContain('Grade:');
 });
 

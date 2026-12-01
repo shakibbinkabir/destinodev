@@ -198,7 +198,8 @@ class AucnetStockService
 
         $priceJpy = (int) ($row['WHOLESALE_PRICE'] ?? 0) ?: (int) ($row['STRIKE_PRICE'] ?? 0);
         $modelYear = $this->modelYear($row);
-        $make = $this->str($row, 'MAKER_EN');
+        // AUCNET misspells the truck brand (1,068 cars in the sample).
+        $make = str_replace('FUSOU', 'FUSO', $this->str($row, 'MAKER_EN'));
         // AUCNET falls back to the Japanese name when its English lookup fails
         // (426 cars in the sample). Full-width letters fold to ASCII ("Ｎ＿ＢＯＸ" →
         // "N BOX"); common truck names are translated; the rest can't be listed
