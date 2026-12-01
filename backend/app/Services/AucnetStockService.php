@@ -73,6 +73,35 @@ class AucnetStockService
 
     private const MILEAGE_WARNING = ['1' => 'Mileage unknown', '2' => 'Mileage tampered', '3' => 'Odometer replaced'];
 
+    /**
+     * English for the commonest names AUCNET leaves in Japanese (CARNAME_EN
+     * falls back to Japanese when its lookup fails). Covers ~40% of those
+     * rows in the 2026-11 sample; the rest are skipped.
+     */
+    private const JAPANESE_NAMES = [
+        'エルフ' => 'Elf', 'デュトロ' => 'Dutro', 'ハイエース' => 'Hiace', 'キャンター' => 'Canter',
+        'ダイナ' => 'Dyna', 'トヨエース' => 'Toyoace', 'ハイゼット' => 'Hijet', 'ファイター' => 'Fighter',
+        'フォワード' => 'Forward', 'レンジャー' => 'Ranger', 'ボンゴ' => 'Bongo', 'アルファード' => 'Alphard',
+    ];
+
+    /**
+     * Truck body style. AUCNET puts it in GRADE, in Japanese ("ウイング"); the
+     * English labels are AUCNET's own truck body types (spec row 188). First
+     * keyword hit wins, so the more specific ones come first.
+     */
+    private const TRUCK_BODY = [
+        'ウイング' => 'Wing truck', 'ウィング' => 'Wing truck',
+        '冷凍' => 'Refrigeration truck', '冷蔵' => 'Refrigeration truck', '保冷' => 'Refrigeration truck',
+        'クレーン' => 'Cargo crane', 'ダンプ' => 'Dump & mixer truck', 'ミキサー' => 'Dump & mixer truck',
+        'パッカー' => 'Packer & arm roll', 'アームロール' => 'Packer & arm roll',
+        'トラクタ' => 'Tractor & trailer', 'トレーラー' => 'Tractor & trailer',
+        'ローダー' => 'Loader truck', '車両運搬' => 'Loader truck', '重機運搬' => 'Loader truck',
+        '平ボディ' => 'Flat body & chassis', 'キャブシャーシ' => 'Flat body & chassis', 'アルミ平' => 'Flat body & chassis',
+        'Wキャブ' => 'Double cab', 'バス' => 'Bus', 'バン' => 'Box truck',
+        '高所作業' => 'Special purpose truck', 'タンク' => 'Special purpose truck', 'バキューム' => 'Special purpose truck',
+        '散水' => 'Special purpose truck', '特装' => 'Special purpose truck',
+    ];
+
     public static function externalId(string $year, string $no): string
     {
         return self::EXTERNAL_ID_PREFIX.$year.'-'.$no;
@@ -170,12 +199,19 @@ class AucnetStockService
         $priceJpy = (int) ($row['WHOLESALE_PRICE'] ?? 0) ?: (int) ($row['STRIKE_PRICE'] ?? 0);
         $modelYear = $this->modelYear($row);
         $make = $this->str($row, 'MAKER_EN');
-        $model = $this->str($row, 'CARNAME_EN');
         // AUCNET falls back to the Japanese name when its English lookup fails
-        // (426 cars in the sample, mostly trucks: "キャンター"). Unlistable on an English site.
+        // (426 cars in the sample). Full-width letters fold to ASCII ("Ｎ＿ＢＯＸ" →
+        // "N BOX"); common truck names are translated; the rest can't be listed
+        // on an English site and are skipped.
+        $model = str_replace('_', ' ', mb_convert_kana($this->str($row, 'CARNAME_EN'), 'as'));
+        $model = self::JAPANESE_NAMES[$model] ?? $model;
         if ($priceJpy <= 0 || $modelYear === null || $jpyPerUsd <= 0 || $model === '' || ! $this->isAscii($model)) {
             return null;
         }
+        // Destino's margin on every AUCNET car, quoted FOB. Rownak, 2026-12-01: AUCNET price + ¥50,000.
+        $yen = $priceJpy + (int) config('services.aucnet.price_markup_jpy', 0);
+        $isTruck = $this->str($row, 'CARCATEGORY_CD') === '4'; // AUCNET "Bus / Truck"
+
         // Imports repeat the maker: MAKER_EN "AUDI", CARNAME_EN "AUDI A4 AVANT".
         if ($make !== '' && str_starts_with($model, $make.' ')) {
             $model = substr($model, strlen($make) + 1);
@@ -201,13 +237,15 @@ class AucnetStockService
                 'make' => VehicleName::case($make) ?: 'Unknown',
                 'model' => VehicleName::case($model),
                 'year' => $modelYear,
-                // `price_jpy` holds USD (see BLOCKERS.md 2026-06-10); the frontend
-                // converts back to yen at the live MUFG rate.
-                'price_jpy' => round($priceJpy / $jpyPerUsd, 2),
+                // The yen the customer sees, exact (CarResource converts it at the
+                // live rate). `price_jpy` is USD (BLOCKERS.md 2026-06-10), kept
+                // for SQL price filters/sorting.
+                'source_price_jpy' => $yen,
+                'price_jpy' => round($yen / $jpyPerUsd, 2),
                 'mileage_km' => max(0, $mileage),
                 'fuel' => self::FUEL[$this->str($row, 'FUEL_CD')] ?? 'gasoline',
                 'transmission' => in_array($this->str($row, 'MISSION_CD'), ['1', '3'], true) ? 'manual' : 'automatic',
-                'body_type' => self::BODY[$this->str($row, 'BODYTYPE_CD')] ?? 'Other',
+                'body_type' => self::BODY[$this->str($row, 'BODYTYPE_CD')] ?? ($isTruck ? 'Truck' : 'Other'),
                 'engine_size' => match (true) {
                     $exhaust === 'RE' => 'Rotary',
                     ! $isKw && (int) $exhaust > 0 => rtrim(rtrim(number_format((int) $exhaust / 1000, 1), '0'), '.').'L',
@@ -216,12 +254,12 @@ class AucnetStockService
                 'motor_output' => $isKw && (int) $exhaust > 0 ? ((int) $exhaust).' kW' : null,
                 'color' => self::COLOR[$this->str($row, 'COLOR_CD1')] ?? 'Unknown',
                 'drive_type' => $this->str($row, 'DRIVE_CD') === '4' ? '4wd' : '2wd',
-                'seats' => $seats > 0 && $seats < 99 ? $seats : 5, // 99 = unknown in the feed
-                'doors' => $doors > 0 && $doors < 256 ? $doors : 4,
+                'seats' => $seats > 0 && $seats < 99 ? $seats : ($isTruck ? 3 : 5), // 99 = unknown in the feed
+                'doors' => $doors > 0 && $doors < 256 ? $doors : ($isTruck ? 2 : 4),
                 'condition' => $this->condition($row, $score),
                 'source' => 'api',
                 'status' => 'available',
-                'description' => $this->description($row, $score),
+                'description' => $this->description($row, $score, $isTruck),
             ],
             'images' => $this->imageUrls($row, $year, $no),
         ];
@@ -329,9 +367,19 @@ class AucnetStockService
     }
 
     /** @param  array<string, mixed>  $row */
-    private function description(array $row, ?string $score): string
+    private function description(array $row, ?string $score, bool $isTruck): string
     {
         $bits = [];
+
+        if ($isTruck) {
+            $grade = mb_convert_kana($this->str($row, 'GRADE'), 'as');
+            foreach (self::TRUCK_BODY as $keyword => $label) {
+                if (str_contains($grade, $keyword)) {
+                    $bits[] = 'Body: '.$label;
+                    break;
+                }
+            }
+        }
 
         // GRADE is full-width Japanese; fold Ａ-Ｚ/０-９ to ASCII and keep it only if
         // that's all it was ("Ｇ" → "G"). ~70% are real Japanese ("ベースグレード") — dropped.

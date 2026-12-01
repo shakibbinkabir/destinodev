@@ -13,6 +13,7 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     Storage::fake('local');
     Config::set('services.aucnet.makers', '');
+    Config::set('services.aucnet.price_markup_jpy', 0); // keeps the price maths below readable; markup has its own test
     setUsdJpy(150.0);
 });
 
@@ -131,16 +132,50 @@ it('reads the zipped snapshot, cleans model names and skips Japanese-only names'
     $archive->addFromString('aucnet_data.json', json_encode([
         aucnetRow(['MAKER_EN' => 'AUDI', 'CARNAME_EN' => 'AUDI A4 AVANT']),
         aucnetRow(['INVENTORY_NO' => '00000002', 'MAKER_EN' => 'MAZDA', 'CARNAME_EN' => 'CX-5']),
-        aucnetRow(['INVENTORY_NO' => '00000003', 'MAKER_EN' => 'MITSUBISHI', 'CARNAME_EN' => 'キャンター']),
+        aucnetRow(['INVENTORY_NO' => '00000003', 'MAKER_EN' => 'HONDA', 'CARNAME_EN' => 'Ｎ＿ＢＯＸ']),   // full-width → ASCII
+        aucnetRow(['INVENTORY_NO' => '00000004', 'MAKER_EN' => 'ISUZU', 'CARNAME_EN' => 'ミゼット']),   // no English known → skipped
     ]));
     $archive->close();
 
-    $this->artisan('aucnet:sync', ['--file' => $zip])->expectsOutputToContain('rows=3 skipped=1')->assertExitCode(0);
+    $this->artisan('aucnet:sync', ['--file' => $zip])->expectsOutputToContain('rows=4 skipped=1')->assertExitCode(0);
 
     expect(Car::orderBy('make')->get(['make', 'model'])->toArray())->toBe([
         ['make' => 'Audi', 'model' => 'A4 Avant'],
+        ['make' => 'Honda', 'model' => 'N BOX'],
         ['make' => 'Mazda', 'model' => 'CX-5'],
     ]);
+});
+
+it('maps trucks: translated name, body style from GRADE, truck defaults', function () {
+    $this->artisan('aucnet:sync', ['--file' => aucnetFile([aucnetRow([
+        'MAKER_EN' => 'ISUZU', 'CARNAME_EN' => 'エルフ', 'CARCATEGORY_CD' => 4, 'BODYTYPE_CD' => 0,
+        'GRADE' => 'ワイド　アルミウイング', 'DOOR_CD' => '0', 'CAPACITY_CD' => 99, 'AIS_SCORE_TOTAL' => null,
+    ])])])->assertExitCode(0);
+
+    $truck = Car::firstOrFail();
+    expect($truck->only(['make', 'model', 'body_type', 'doors', 'seats']))
+        ->toBe(['make' => 'Isuzu', 'model' => 'Elf', 'body_type' => 'Truck', 'doors' => 2, 'seats' => 3]);
+    expect($truck->description)->toStartWith('Body: Wing truck')->not->toContain('Grade:');
+});
+
+it('shows exactly AUCNET price + markup in yen, whatever the rate does after the sync', function () {
+    Config::set('services.aucnet.price_markup_jpy', 50000);
+    $file = aucnetFile([aucnetRow()]); // WHOLESALE_PRICE ¥1,500,000
+
+    $this->artisan('aucnet:sync', ['--file' => $file])->assertExitCode(0);
+    $car = Car::firstOrFail();
+    expect($car->source_price_jpy)->toBe(1550000);
+    expect((float) $car->price_jpy)->toBe(10333.33); // USD for filters, at the sync rate
+
+    // The rate moves 5% with no resync: the yen the frontend computes (round(price × rate)) is unchanged.
+    setUsdJpy(157.35);
+    $price = $this->getJson("/api/v1/cars/{$car->id}")->assertOk()->json('data.price');
+    expect((int) round($price * 157.35))->toBe(1550000);
+
+    // A new markup reprices unchanged rows on the next run.
+    Config::set('services.aucnet.price_markup_jpy', 60000);
+    $this->artisan('aucnet:sync', ['--file' => $file])->expectsOutputToContain('repriced=1')->assertExitCode(0);
+    expect($car->fresh()->source_price_jpy)->toBe(1560000);
 });
 
 it('marks vanished AUCNET cars sold but never One-Price cars', function () {

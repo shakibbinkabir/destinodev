@@ -75,6 +75,9 @@ return [
         // The .zip is ~10x smaller (39 MB vs 390 MB) and is read without extracting.
         'file' => env('AUCNET_SFTP_FILE', 'aucnet_data.json.zip'),
         'image_base_url' => env('AUCNET_IMAGE_BASE_URL'),
+        // Destino's margin added to every AUCNET price; the result is the FOB
+        // yen price shown on the site (client decision 2026-12-01).
+        'price_markup_jpy' => (int) env('AUCNET_PRICE_MARKUP_JPY', 50000),
         // CSV of English maker names (TOYOTA,NISSAN,HONDA) and/or MAKER_CD codes
         // (spec "Notes" No.8). Empty = every maker (~74k cars in Nov 2026).
         'makers' => env('AUCNET_MAKERS'),

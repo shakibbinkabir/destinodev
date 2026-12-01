@@ -31,10 +31,11 @@ use Throwable;
  *   --dry-run     parse + count, write nothing
  *   --force       ignore UPDATED_DATE and rewrite every row
  *
- * Prices: AUCNET quotes JPY but `price_jpy` stores USD (BLOCKERS.md
- * 2026-06-10), converted at today's MUFG rate. An unchanged car is still
- * re-priced when the rate has moved it by more than 1%, so the yen the
- * site shows stays within 1% of AUCNET's figure.
+ * Prices: the customer yen (AUCNET price + AUCNET_PRICE_MARKUP_JPY) is kept
+ * exact in `source_price_jpy`; the API converts it at the live rate, so the
+ * site shows that yen regardless of rate moves. `price_jpy` (USD, used only
+ * for SQL filters/sorting) is refreshed when the rate moves it >1%, and both
+ * are rewritten when the yen itself changes (e.g. a new markup).
  */
 class AucnetSync extends Command
 {
@@ -83,7 +84,7 @@ class AucnetSync extends Command
         // One light query instead of one per row; a snapshot can be tens of thousands of cars.
         $existing = DB::table('cars')
             ->where('external_id', 'like', AucnetStockService::EXTERNAL_ID_PREFIX.'%')
-            ->get(['id', 'external_id', 'price_jpy', 'source_updated_at', 'status', 'deleted_at'])
+            ->get(['id', 'external_id', 'price_jpy', 'source_price_jpy', 'source_updated_at', 'status', 'deleted_at'])
             ->keyBy('external_id');
         $seen = [];
 
@@ -115,9 +116,10 @@ class AucnetSync extends Command
                     && $current->status !== 'sold'
                     && $current->source_updated_at === $item['car']['source_updated_at']) {
                     $price = $item['car']['price_jpy'];
-                    if (abs($price - (float) $current->price_jpy) > 0.01 * $price) {
+                    $yen = $item['car']['source_price_jpy'];
+                    if ((int) $current->source_price_jpy !== $yen || abs($price - (float) $current->price_jpy) > 0.01 * $price) {
                         if (! $dryRun) {
-                            Car::whereKey($current->id)->update(['price_jpy' => $price]);
+                            Car::whereKey($current->id)->update(['price_jpy' => $price, 'source_price_jpy' => $yen]);
                         }
                         $stats['repriced']++;
                     } else {
