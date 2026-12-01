@@ -10,7 +10,7 @@ class LookupsController extends ApiController
     public function makes(): JsonResponse
     {
         $makes = Car::query()
-            ->where('status', '!=', 'hidden')
+            ->where('status', 'available')
             ->whereNotNull('make')
             ->distinct()
             ->orderBy('make')
@@ -23,7 +23,7 @@ class LookupsController extends ApiController
     public function bodyTypes(): JsonResponse
     {
         $bodyTypes = Car::query()
-            ->where('status', '!=', 'hidden')
+            ->where('status', 'available')
             ->whereNotNull('body_type')
             ->distinct()
             ->orderBy('body_type')

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Car;
+use App\Models\CarImage;
 use App\Services\ExchangeRateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -180,12 +181,14 @@ it('shows exactly AUCNET price + markup in yen, whatever the rate does after the
 
 it('marks vanished AUCNET cars sold but never One-Price cars', function () {
     $oneprice = Car::factory()->create(['external_id' => '968221597', 'source' => 'api', 'status' => 'available']);
-    $gone = Car::factory()->create(['external_id' => 'aucnet-2025-99999999', 'source' => 'api', 'status' => 'available']);
+    $gone = Car::factory()->has(CarImage::factory()->count(2), 'images')
+        ->create(['external_id' => 'aucnet-2025-99999999', 'source' => 'api', 'status' => 'available']);
     Storage::disk('local')->put('aucnet/2025/99999999/01-0.jpg', 'jpeg');
 
     $this->artisan('aucnet:sync', ['--file' => aucnetFile([aucnetRow()])])->assertExitCode(0);
 
     expect($gone->fresh()->status)->toBe('sold');
+    expect($gone->images()->count())->toBe(0); // row kept, photo rows dropped
     expect($oneprice->fresh()->status)->toBe('available');
     Storage::disk('local')->assertMissing('aucnet/2025/99999999/01-0.jpg');
 });

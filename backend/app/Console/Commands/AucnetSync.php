@@ -166,6 +166,9 @@ class AucnetSync extends Command
         if (! $dryRun && $gone->isNotEmpty()) {
             foreach ($gone->chunk(1000) as $chunk) {
                 Car::whereIn('external_id', $chunk)->update(['status' => 'sold']);
+                // Keep the car row (PRD: mark sold, don't delete) but not its ~25
+                // photo rows; thousands of cars leave AUCNET a day. Rebuilt if it returns.
+                CarImage::whereIn('car_id', Car::whereIn('external_id', $chunk)->select('id'))->delete();
             }
             foreach ($gone as $externalId) {
                 // Drop cached photos of cars that left the market.

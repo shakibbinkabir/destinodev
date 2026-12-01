@@ -26,9 +26,12 @@ class CarsController extends ApiController
         $perPage = (int) $request->input('per_page', self::PER_PAGE_DEFAULT);
         $perPage = max(1, min(self::PER_PAGE_MAX, $perPage));
 
+        // Browsing shows only cars you can buy. The frontend has no "sold" state,
+        // so a sold car in the list would look available, and the feeds mark
+        // thousands sold a day (AUCNET). A sold car's own page still opens (show()).
         $query = Car::query()
             ->with('images')
-            ->where('status', '!=', 'hidden');
+            ->where('status', 'available');
 
         $this->applyFilters($query, $request);
         $this->applySort($query, $request);
@@ -62,7 +65,7 @@ class CarsController extends ApiController
 
         $similar = Car::query()
             ->with('images')
-            ->where('status', '!=', 'hidden')
+            ->where('status', 'available')
             ->where('id', '!=', $car->id)
             ->where(function (Builder $q) use ($car): void {
                 $q->where('make', $car->make)

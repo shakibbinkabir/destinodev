@@ -102,6 +102,15 @@ it('does not include hidden cars in the list', function () {
     expect($response->json('meta.pagination.total'))->toBe(2);
 });
 
+it('lists only available cars, but the page of a sold car still opens', function () {
+    $available = Car::factory()->create(['status' => 'available', 'make' => 'Toyota']);
+    $sold = Car::factory()->create(['status' => 'sold', 'make' => 'Lexus']);
+
+    expect(collect($this->getJson('/api/v1/cars')->json('data'))->pluck('id')->all())->toBe([$available->id]);
+    expect($this->getJson('/api/v1/makes')->json('data'))->toBe(['Toyota']);
+    $this->getJson("/api/v1/cars/{$sold->id}")->assertOk();
+});
+
 it('returns up to 6 similar cars matching make or body_type, excluding the current car', function () {
     $target = Car::factory()->create([
         'make' => 'Toyota',
