@@ -70,6 +70,9 @@ return [
             'password' => env('AUCNET_SFTP_PASSWORD'),
             'privateKey' => env('AUCNET_SFTP_PRIVATE_KEY'),
             'passphrase' => env('AUCNET_SFTP_PASSPHRASE'),
+            // Pin AUCNET's host key ("SHA256:..." from `ssh-keyscan HOST | ssh-keygen -lf -`)
+            // so a spoofed server can't feed fake listings or prices. Blank = no check.
+            'hostFingerprint' => env('AUCNET_SFTP_HOST_FINGERPRINT'),
             'root' => env('AUCNET_SFTP_ROOT', ''),
             'timeout' => 60,
             'throw' => true,
