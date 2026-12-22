@@ -2,7 +2,9 @@
 
 use App\Models\Car;
 use App\Models\CarImage;
+use App\Services\ExchangeRateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 
@@ -13,6 +15,7 @@ beforeEach(function () {
     Config::set('services.one_price_stock.username', 'destino');
     Config::set('services.one_price_stock.key', 'test-key');
     Config::set('services.one_price_stock.makers', '9');
+    Cache::put(ExchangeRateService::CACHE_KEY, ['rate' => 150.0, 'fetched_at' => now()->toIso8601String()]);
 });
 
 /**
@@ -115,7 +118,9 @@ it('creates new cars and replaces images on first run', function () {
     expect($car->make)->toBe('Toyota');
     expect($car->model)->toBe('Prius');
     expect($car->year)->toBe(2019);
-    expect((float) $car->price_jpy)->toBe(1290000.0);
+    // The vendor quotes yen: shown exactly, stored as USD for filters.
+    expect($car->source_price_jpy)->toBe(1290000);
+    expect((float) $car->price_jpy)->toBe(8600.0);
     expect($car->mileage_km)->toBe(91000);
     expect($car->fuel)->toBe('hybrid'); // PRIUS keyword infers hybrid
     expect($car->color)->toBe('Pearl');
@@ -174,7 +179,8 @@ it('updates an existing api car in place and replaces its image set', function (
         ->assertExitCode(0);
 
     $existing->refresh();
-    expect((float) $existing->price_jpy)->toBe(1290000.0);
+    expect((float) $existing->price_jpy)->toBe(8600.0);
+    expect($existing->source_price_jpy)->toBe(1290000);
     expect($existing->images()->count())->toBe(3);
     expect($existing->images()->where('path', 'like', '%stale.example.test%')->exists())->toBeFalse();
 });

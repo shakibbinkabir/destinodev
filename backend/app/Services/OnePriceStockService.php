@@ -173,7 +173,13 @@ class OnePriceStockService
             ? 'available'
             : 'sold';
 
-        $price = (float) ($item['startPriceNum'] ?? 0);
+        // startPriceNum is YEN (a 2019 Prius is "1290000"). It was stored as if it
+        // were USD, so the site showed ~150x the price. Keep the exact yen for
+        // display and the USD (price_jpy column, used by filters/sorting) at the
+        // cached rate, as AUCNET does.
+        $yen = (int) round((float) ($item['startPriceNum'] ?? 0));
+        $rate = ExchangeRateService::currentRate()
+            ?? throw new RuntimeException('No USD/JPY rate cached yet; run exchange-rate:sync first.');
 
         $description = $this->buildDescription($item, $grade);
 
@@ -187,7 +193,8 @@ class OnePriceStockService
                 'make' => $make !== '' ? $make : 'Unknown',
                 'model' => $model !== '' ? $model : 'Unknown',
                 'year' => $year > 0 ? $year : (int) date('Y'),
-                'price_jpy' => $price,
+                'source_price_jpy' => $yen,
+                'price_jpy' => round($yen / $rate, 2),
                 'mileage_km' => $mileageKm,
                 'fuel' => $fuel,
                 'transmission' => $transmission,
