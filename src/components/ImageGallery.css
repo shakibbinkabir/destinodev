@@ -5,16 +5,19 @@
 
 .image-gallery__main-ratio {
   position: relative;
-  padding-top: 66.66%;
+  padding-top: 75%; /* 4:3, the shape of AUCNET's photos */
+  background-color: var(--light);
 }
 
+/* contain, not cover: the gallery also holds documents (the auction sheet),
+   which cropping made unreadable; photos of another shape get light bars. */
 .image-gallery__main-ratio img {
   position: absolute;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   transition: opacity var(--transition);
 }
 

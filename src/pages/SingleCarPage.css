@@ -33,6 +33,14 @@
   align-items: start;
 }
 
+/* A grid column won't shrink below its content's min width. AUCNET cars have
+   up to 31 photos, so the one-row thumbnail strip (~2,500px) blew the gallery
+   column past the page and pushed the price/inquiry column off-screen. With
+   min-width: 0 the strip scrolls inside the column instead. */
+.single-car-page__gallery {
+  min-width: 0;
+}
+
 .single-car-page__info-header {
   margin-bottom: var(--space-md);
 }
