@@ -282,6 +282,12 @@ AUCNET photos are served through `/api/v1/media/aucnet/...`. On its first view t
 
 Check: `curl -s -o /dev/null -w "%{http_code}\n" -A "Googlebot" https://api.destinocojp.com/api/v1/media/aucnet/<year>/<no>/01-<v>.jpg` should print `403`. The same photo on a car page in a browser should load.
 
+**Applied 2026-12-23** to zone `destinocojp.com` (Destino's Cloudflare account, Free plan) with the `cf` CLI profile `destino` (`cf auth create destino`):
+- WAF custom rule `3700f50798144e46a0a56afda6f70317`, "Bots off AUCNET photos", Block.
+- Rate limiting rule `4880277172144610b889f11793f9152c`, 100 requests per 10 s per IP, Block for 10 s.
+- Bot management: `ai_bots_protection` set to `block`; `fight_mode` stays `false`.
+- Verified: browser with our Referer, with a stripped referrer, and from the admin panel all get 200 (including cached copies). Googlebot, scripts and other sites get 403 from the edge. Site pages and the API are unaffected. To inspect: `cf rulesets entrypoint get http_request_firewall_custom --zone destinocojp.com --profile destino`.
+
 If inode usage in hPanel (Hosting Plan → Resource usage) still climbs, shorten the cache window in `backend/routes/console.php` (`-mtime +14` → `+7`).
 
 ## 10. Where things live (quick reference)
