@@ -128,12 +128,12 @@ The Laravel app lives in `backend/` in the source repo. On Hostinger you can dep
 ### D. Cron (Hostinger)
 
 1. **Cron Jobs** → **Create Cron Job**.
-2. Schedule: every minute (`* * * * *`).
-3. Command:
+2. Type **Custom**, schedule every minute (`* * * * *`).
+3. Command (exactly this, on one line):
    ```
-   cd /home/<user>/domains/destinocojp.com/public_html/api.destinocojp.com/backend && php artisan schedule:run >> /dev/null 2>&1
+   /usr/bin/php /home/u472293838/domains/destinocojp.com/public_html/api.destinocojp.com/backend/artisan schedule:run
    ```
-   Replace `<user>` with your Hostinger username (visible in the SSH prompt).
+   Hostinger's cron runner starts the command directly, **without a shell**. `cd`, `&&` and `>> /dev/null 2>&1` make it fail with "The cron job didn't start". Use one plain command; Laravel finds its own folder from the `artisan` path. Output is shown under **View Output** (latest run only).
 4. _Screenshot placeholder_: `docs/screenshots/03-hpanel-cron.png`.
 
 This single cron drives:

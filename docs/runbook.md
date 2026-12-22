@@ -20,25 +20,18 @@ tail -n 50 ~/domains/api.destinocojp.com/destino-backend/backend/storage/logs/la
 ```
 You should see lines like `Running scheduled command: queue:work --stop-when-empty` every minute. If the log goes silent, the cron isn't firing.
 
-Check the cron is still configured:
-```bash
-crontab -l
-```
-Should show one line, ending with `php artisan schedule:run`.
+Check the cron is still configured: hPanel → Advanced → **Cron Jobs** should list exactly one job (SSH has no `crontab` on Hostinger). Over SSH, `ps -u $(id -u) -o lstart=,args= | grep schedule:run` shows a run starting at each minute.
 
 ### Fix
 
 If the cron is missing, re-add it via hPanel → **Cron Jobs**:
+Type **Custom**, every minute:
 ```
-* * * * * cd /home/<user>/domains/api.destinocojp.com/destino-backend/backend && php artisan schedule:run >> /dev/null 2>&1
+/usr/bin/php /home/u472293838/domains/destinocojp.com/public_html/api.destinocojp.com/backend/artisan schedule:run
 ```
-Wait one minute, then re-check the log. You should see scheduler activity within 60 seconds.
+Hostinger's cron runner starts the command directly, **without a shell**. `cd`, `&&` and `>> /dev/null 2>&1` make it fail with "The cron job didn't start". Use one plain command; Laravel finds its own folder from the `artisan` path. Output is shown under **View Output** (latest run only).
 
-If the cron _is_ configured but not firing, the most likely cause is the path. Test the command manually:
-```bash
-cd /home/<user>/domains/api.destinocojp.com/destino-backend/backend && php artisan schedule:run
-```
-If that errors (path not found, php not found), fix the path/binary in the cron. Hostinger's PHP CLI is sometimes at `/usr/bin/php` or `/opt/alt/php82/usr/bin/php` — the cron will tell you which it expects when it fails.
+Click **Run now**, then **View Output**: it should show `Running ['artisan' queue:work …] … DONE`. If it says "The cron job didn't start", the command contains shell syntax. 2026-12-23: the original `cd … && php artisan schedule:run >> /dev/null 2>&1` never ran once since launch for this reason; 18 inquiry mails sat unsent from May to December.
 
 ---
 

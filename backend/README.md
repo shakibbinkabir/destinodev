@@ -122,8 +122,10 @@ A single Hostinger cron entry is the only scheduled job that needs to be
 configured at the OS level. Everything else lives in `routes/console.php`:
 
 ```
-* * * * * cd /home/<user>/domains/api.destinocojp.com/<laravel-root> && php artisan schedule:run >> /dev/null 2>&1
+* * * * * /usr/bin/php /home/u472293838/domains/destinocojp.com/public_html/api.destinocojp.com/backend/artisan schedule:run
 ```
+
+Hostinger runs cron commands without a shell, so no `cd`, `&&` or redirects (see docs/runbook.md §1).
 
 The Laravel scheduler then runs:
 
