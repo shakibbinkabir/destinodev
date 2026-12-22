@@ -271,6 +271,26 @@ If renewal fails repeatedly, contact Hostinger support — the issue is on their
 
 ---
 
+## 9b. Keeping bots off the AUCNET photos
+
+AUCNET photos are served through `/api/v1/media/aucnet/...`. On its first view the server fetches each photo from AUCNET and caches it on disk. Bots crawling ~80k cars × ~22 photos could fill the hosting plan's file (inode) quota, which is 2,000,000 on Cloud Startup, and hammer AUCNET. There are three layers:
+
+1. **`robots.txt`** (`backend/public/robots.txt`) disallows `/api/v1/media/`. Google, Bing and other polite crawlers never request the photos.
+2. **The app** (`AucnetImageController::fromOurSite`) refuses with 403 before fetching or caching anything when the user agent is a declared crawler or script, or when the request doesn't come from our own pages (it checks `Sec-Fetch-Site` and `Referer`).
+3. **Cloudflare** stops the same traffic at the edge. It also covers photos Cloudflare has already cached, which layer 2 never sees. Set this up once in the Cloudflare dashboard for `destinocojp.com`:
+   - **Security → WAF → Custom rules → Create rule**, name "Bots off AUCNET photos", action **Block**, expression (Edit expression):
+     ```
+     (http.host eq "api.destinocojp.com" and starts_with(http.request.uri.path, "/api/v1/media/") and (cf.client.bot or (not http.referer contains "destinocojp.com" and not any(http.request.headers["sec-fetch-site"][*] in {"same-site" "same-origin"}))))
+     ```
+     If the editor rejects the `http.request.headers` part, drop `and not any(...)`. The rule still works, but browsers that strip the referrer won't see AUCNET photos.
+   - **Security → WAF → Rate limiting rules** (the free plan allows one): when `http.host eq "api.destinocojp.com" and starts_with(http.request.uri.path, "/api/v1/media/")`, count per IP, **100 requests / 10 seconds**, action **Block** for 10 seconds. A car page loads at most ~31 photos.
+   - **Security → Bots → Block AI bots**: On.
+   - **Leave Bot Fight Mode off.** On the free plan it applies to the whole zone and can't be scoped to a path. It can challenge the GitHub Actions call to `deploy.php`, which breaks deploys, and the React app's API calls.
+
+Check: `curl -s -o /dev/null -w "%{http_code}\n" -A "Googlebot" https://api.destinocojp.com/api/v1/media/aucnet/<year>/<no>/01-<v>.jpg` should print `403`. The same photo on a car page in a browser should load.
+
+If inode usage in hPanel (Hosting Plan → Resource usage) still climbs, shorten the cache window in `backend/routes/console.php` (`-mtime +14` → `+7`).
+
 ## 10. Where things live (quick reference)
 
 | Thing | Location |

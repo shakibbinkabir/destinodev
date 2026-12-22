@@ -1,2 +1,3 @@
 User-agent: *
-Disallow:
+# AUCNET photos are proxied for our own pages only (AucnetImageController).
+Disallow: /api/v1/media/
